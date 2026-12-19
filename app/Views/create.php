@@ -2,6 +2,10 @@
 
 <h1>Создание лобби</h1>
 
+<?php if (isset($error)): ?>
+    <p class="error"><?= htmlspecialchars($error) ?></p>
+<?php endif; ?>
+
 <form method="post">
     <label>Название</label>
     <input name="title" required>
@@ -11,10 +15,9 @@
 
     <label>Максимум игроков</label>
     <select name="max_players">
-        <option>2</option>
-        <option selected>4</option>
-        <option>5</option>
-        <option>8</option>
+        <?php foreach ($playerLimits as $limit): ?>
+            <option<?= $limit === 4 ? ' selected' : '' ?>><?= $limit ?></option>
+        <?php endforeach; ?>
     </select>
 
     <button>Создать</button>

@@ -7,6 +7,8 @@ class InvitationController
     public function index()
     {
         $invitations = Invitation::incoming($_SESSION['user']['id']);
+        $error = $_SESSION['invitation_error'] ?? null;
+        unset($_SESSION['invitation_error']);
         require __DIR__ . '/../Views/invitations.php';
     }
 
@@ -24,7 +26,9 @@ class InvitationController
 
     public function accept()
     {
-        Invitation::accept($_POST['invitation_id'], $_SESSION['user']['id']);
+        if (!Invitation::accept($_POST['invitation_id'] ?? null, $_SESSION['user']['id'])) {
+            $_SESSION['invitation_error'] = 'Не удалось принять приглашение. Проверьте его статус и наличие мест в лобби.';
+        }
 
         header('Location: /?page=invitations');
         exit;

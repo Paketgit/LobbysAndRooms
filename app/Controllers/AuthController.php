@@ -28,7 +28,7 @@ class AuthController
             try {
                 User::register($_POST['username'], $_POST['email'], $_POST['password']);
 
-                header('Location: /?page=login'); // ← без изменений
+                header('Location: /?page=login');
                 exit;
             } catch (PDOException $e) {
                 $error = 'Такой email уже зарегистрирован';

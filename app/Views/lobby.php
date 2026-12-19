@@ -31,6 +31,15 @@
     </form>
 <?php endif; ?>
 
+<?php if ($isOwner): ?>
+    <form method="post" action="/?page=delete_lobby" style="margin-top: 20px;"
+          onsubmit="return confirm('Удалить лобби для всех участников?');">
+        <input type="hidden" name="lobby_id" value="<?= $id ?>">
+        <input type="hidden" name="token" value="<?= htmlspecialchars($deleteToken) ?>">
+        <button style="background: #b00020;">Удалить лобби</button>
+    </form>
+<?php endif; ?>
+
 <a href="/?page=lobbies">Назад</a>
 
 <?php require __DIR__ . '/footer.php'; ?>

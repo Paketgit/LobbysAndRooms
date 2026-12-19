@@ -2,9 +2,9 @@
 
 session_start();
 
-require_once __DIR__ . '/app/Controllers/AuthController.php';
-require_once __DIR__ . '/app/Controllers/LobbyController.php';
-require_once __DIR__ . '/app/Controllers/InvitationController.php';
+require_once __DIR__ . '/../app/Controllers/AuthController.php';
+require_once __DIR__ . '/../app/Controllers/LobbyController.php';
+require_once __DIR__ . '/../app/Controllers/InvitationController.php';
 
 $page = $_GET['page'] ?? 'login';
 
@@ -38,6 +38,9 @@ switch ($page) {
         break;
     case 'join':
         $lobby->join();
+        break;
+    case 'delete_lobby':
+        $lobby->delete();
         break;
     case 'invitations':
         $invite->index();

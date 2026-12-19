@@ -2,6 +2,10 @@
 
 <h1>Мои приглашения</h1>
 
+<?php if (isset($error)): ?>
+    <p class="error"><?= htmlspecialchars($error) ?></p>
+<?php endif; ?>
+
 <?php if (empty($invitations)): ?>
     <p>У вас пока нет приглашений.</p>
 <?php endif; ?>

@@ -34,19 +34,41 @@ class Invitation
         return $q->fetchAll(PDO::FETCH_ASSOC);
     }
 
-    public static function accept($id, $user)
+    public static function accept($id, $user): bool
     {
         $db = Database::connect();
+        $db->exec('SET TRANSACTION ISOLATION LEVEL READ COMMITTED');
+        $db->beginTransaction();
 
-        $q = $db->prepare("SELECT * FROM invitations WHERE id = ? AND receiver_id = ? AND status = 'pending'");
-        $q->execute([$id, $user]);
-        $i = $q->fetch(PDO::FETCH_ASSOC);
+        try {
+            $q = $db->prepare(
+                "SELECT lobby_id FROM invitations
+                 WHERE id = ? AND receiver_id = ? AND status = 'pending'"
+            );
+            $q->execute([$id, $user]);
+            $lobby = $q->fetchColumn();
 
-        if ($i) {
-            Lobby::join($i['lobby_id'], $user);
+            if ($lobby === false || !Lobby::joinInTransaction($db, $lobby, $user)) {
+                $db->rollBack();
+                return false;
+            }
 
-            $q = $db->prepare("UPDATE invitations SET status = 'accepted' WHERE id = ?");
-            $q->execute([$id]);
+            $q = $db->prepare(
+                "UPDATE invitations SET status = 'accepted'
+                 WHERE id = ? AND receiver_id = ? AND status = 'pending'"
+            );
+            $q->execute([$id, $user]);
+            if ($q->rowCount() !== 1) {
+                $db->rollBack();
+                return false;
+            }
+            $db->commit();
+            return true;
+        } catch (Throwable $e) {
+            if ($db->inTransaction()) {
+                $db->rollBack();
+            }
+            throw $e;
         }
     }
 
@@ -54,7 +76,10 @@ class Invitation
     {
         $db = Database::connect();
 
-        $q = $db->prepare("UPDATE invitations SET status = 'declined' WHERE id = ? AND receiver_id = ?");
+        $q = $db->prepare(
+            "UPDATE invitations SET status = 'declined'
+             WHERE id = ? AND receiver_id = ? AND status = 'pending'"
+        );
         $q->execute([$id, $user]);
     }
 }

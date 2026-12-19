@@ -4,6 +4,8 @@ require_once __DIR__ . '/../Database.php';
 
 class Lobby
 {
+    public const PLAYER_LIMITS = [2, 4, 5, 8];
+
     public static function all()
     {
         $db = Database::connect();
@@ -18,40 +20,99 @@ class Lobby
 
     public static function create($title, $game, $owner, $max)
     {
+        if ((!is_int($max) && !is_string($max))
+            || !in_array((string) $max, array_map('strval', self::PLAYER_LIMITS), true)
+        ) {
+            throw new InvalidArgumentException(
+                'Выберите допустимый лимит игроков: ' . implode(', ', self::PLAYER_LIMITS) . '.'
+            );
+        }
+
         $db = Database::connect();
+        $db->beginTransaction();
 
-        $q = $db->prepare("INSERT INTO lobbies (title, game, owner_id, max_players) VALUES (?, ?, ?, ?)");
-        $q->execute([$title, $game, $owner, $max]);
+        try {
+            $q = $db->prepare("INSERT INTO lobbies (title, game, owner_id, max_players) VALUES (?, ?, ?, ?)");
+            $q->execute([$title, $game, $owner, (int) $max]);
+            $id = $db->lastInsertId();
 
-        $id = $db->lastInsertId();
-
-        $q = $db->prepare("INSERT INTO members (lobby_id, user_id) VALUES (?, ?)");
-        $q->execute([$id, $owner]);
+            $q = $db->prepare("INSERT INTO members (lobby_id, user_id) VALUES (?, ?)");
+            $q->execute([$id, $owner]);
+            $db->commit();
+        } catch (Throwable $e) {
+            if ($db->inTransaction()) {
+                $db->rollBack();
+            }
+            throw $e;
+        }
     }
 
     public static function join($lobby, $user)
     {
         $db = Database::connect();
+        $db->exec('SET TRANSACTION ISOLATION LEVEL READ COMMITTED');
+        $db->beginTransaction();
 
-        $q = $db->prepare("SELECT max_players FROM lobbies WHERE id = ?");
+        try {
+            $joined = self::joinInTransaction($db, $lobby, $user);
+            $db->commit();
+            return $joined;
+        } catch (Throwable $e) {
+            if ($db->inTransaction()) {
+                $db->rollBack();
+            }
+            throw $e;
+        }
+    }
+
+    public static function joinInTransaction(PDO $db, $lobby, $user): bool
+    {
+        // All joins lock the lobby row until the caller finishes its transaction.
+        if (!$db->inTransaction()) {
+            throw new LogicException('Joining a lobby requires an active transaction');
+        }
+
+        $q = $db->prepare("SELECT max_players FROM lobbies WHERE id = ? FOR UPDATE");
         $q->execute([$lobby]);
-        $room = $q->fetch(PDO::FETCH_ASSOC);
-
-        if (!$room) {
+        $maxPlayers = $q->fetchColumn();
+        if ($maxPlayers === false) {
             return false;
         }
 
-        $q = $db->prepare("SELECT COUNT(*) FROM members WHERE lobby_id = ?");
+        $q = $db->prepare("SELECT user_id FROM members WHERE lobby_id = ? FOR UPDATE");
         $q->execute([$lobby]);
+        $memberIds = $q->fetchAll(PDO::FETCH_COLUMN);
 
-        if ($q->fetchColumn() >= $room['max_players']) {
+        if (in_array((int) $user, array_map('intval', $memberIds), true)) {
+            return true;
+        }
+        if (count($memberIds) >= $maxPlayers) {
             return false;
         }
 
-        $q = $db->prepare("INSERT IGNORE INTO members (lobby_id, user_id) VALUES (?, ?)");
+        $q = $db->prepare("INSERT INTO members (lobby_id, user_id) VALUES (?, ?)");
         $q->execute([$lobby, $user]);
 
         return true;
+    }
+
+    public static function findOwner(int $id): ?int
+    {
+        $db = Database::connect();
+        $q = $db->prepare("SELECT owner_id FROM lobbies WHERE id = ?");
+        $q->execute([$id]);
+        $owner = $q->fetchColumn();
+
+        return $owner === false ? null : (int) $owner;
+    }
+
+    public static function deleteByOwner(int $id, int $owner): bool
+    {
+        $db = Database::connect();
+        $q = $db->prepare("DELETE FROM lobbies WHERE id = ? AND owner_id = ?");
+        $q->execute([$id, $owner]);
+
+        return $q->rowCount() === 1;
     }
 
     public static function members($id)
